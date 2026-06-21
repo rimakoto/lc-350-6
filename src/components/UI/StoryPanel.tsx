@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { BookOpen, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useSceneStore } from '@/store/useSceneStore';
 import { STORY_PHASES } from '@/utils/constants';
@@ -10,6 +10,7 @@ export const StoryPanel = () => {
     lightShowEnabled,
     startStory,
     advanceStory,
+    startLightShow,
     stopLightShow,
     resetStoryAndShow,
     setTheme,
@@ -18,14 +19,19 @@ export const StoryPanel = () => {
   const [displayedText, setDisplayedText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [showStory, setShowStory] = useState(false);
+  const [awaitingLightShow, setAwaitingLightShow] = useState(false);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const skippedRef = useRef(false);
 
   const currentPhase = STORY_PHASES[storyStep];
   const fullText = currentPhase?.text || '';
+  const isLastStep = storyStep >= STORY_PHASES.length - 1;
 
   useEffect(() => {
     if (storyPhase === 'idle') {
       setShowStory(false);
       setDisplayedText('');
+      setAwaitingLightShow(false);
       return;
     }
     setShowStory(true);
@@ -34,28 +40,40 @@ export const StoryPanel = () => {
   useEffect(() => {
     if (!showStory || !fullText) return;
 
+    skippedRef.current = false;
     setDisplayedText('');
     setIsTyping(true);
 
     let index = 0;
-    const interval = setInterval(() => {
+    const id = setInterval(() => {
+      if (skippedRef.current) return;
       if (index < fullText.length) {
         setDisplayedText(fullText.slice(0, index + 1));
         index++;
       } else {
         setIsTyping(false);
-        clearInterval(interval);
+        clearInterval(id);
+        intervalRef.current = null;
       }
     }, 50);
 
-    return () => clearInterval(interval);
+    intervalRef.current = id;
+
+    return () => {
+      clearInterval(id);
+      intervalRef.current = null;
+    };
   }, [storyStep, showStory, fullText]);
 
   useEffect(() => {
-    if (storyPhase === 'complete' && !isTyping) {
-      setTheme('night');
+    if (awaitingLightShow && !isTyping) {
+      const timer = setTimeout(() => {
+        startLightShow();
+        setAwaitingLightShow(false);
+      }, 600);
+      return () => clearTimeout(timer);
     }
-  }, [storyPhase, isTyping, setTheme]);
+  }, [awaitingLightShow, isTyping, startLightShow]);
 
   const handleStartStory = useCallback(() => {
     setTheme('night');
@@ -64,14 +82,31 @@ export const StoryPanel = () => {
 
   const handleNext = useCallback(() => {
     if (isTyping) {
+      skippedRef.current = true;
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
       setDisplayedText(fullText);
       setIsTyping(false);
       return;
     }
+
+    if (isLastStep) {
+      setAwaitingLightShow(true);
+      return;
+    }
+
     advanceStory();
-  }, [isTyping, fullText, advanceStory]);
+  }, [isTyping, fullText, isLastStep, advanceStory]);
 
   const handleClose = useCallback(() => {
+    skippedRef.current = true;
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    setAwaitingLightShow(false);
     resetStoryAndShow();
   }, [resetStoryAndShow]);
 
@@ -96,7 +131,7 @@ export const StoryPanel = () => {
     );
   }
 
-  if (lightShowEnabled && storyPhase === 'complete') {
+  if (lightShowEnabled) {
     return (
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20">
         <div className="flex items-center gap-3 px-6 py-3 bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10">
@@ -159,10 +194,10 @@ export const StoryPanel = () => {
           </button>
           <button
             onClick={handleNext}
-            disabled={storyPhase === 'complete'}
+            disabled={awaitingLightShow}
             className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 rounded-xl text-amber-300 text-sm font-medium transition-all hover:scale-105 disabled:opacity-40 disabled:hover:scale-100"
           >
-            {isTyping ? '跳过' : storyStep >= STORY_PHASES.length - 1 ? '观看灯光秀' : '继续'}
+            {isTyping ? '跳过' : isLastStep ? '观看灯光秀' : '继续'}
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

@@ -85,7 +85,7 @@ export const useSceneStore = create<SceneState>((set, get) => ({
       } else if (phase === 'spotlight') {
         set({ bellGlowIntensity: 2.0, spotlightIntensity: 3.0 });
       } else if (phase === 'complete') {
-        set({ bellGlowIntensity: 0, spotlightIntensity: 0, lightShowEnabled: true, lightShowPhase: 'starting' });
+        set({ bellGlowIntensity: 0, spotlightIntensity: 0 });
       }
     }
   },
